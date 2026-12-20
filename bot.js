@@ -4,7 +4,7 @@
 // Muhit o'zgaruvchilari (Railway > Variables):
 //   BOT_TOKEN       — @BotFather bergan token (majburiy)
 //   GEMINI_API_KEY  — Writing va Speaking'ni baholash uchun (ixtiyoriy)
-//   GEMINI_MODEL    — ixtiyoriy, odatiy: gemini-2.5-flash
+//   GEMINI_MODEL    — ixtiyoriy, odatiy: gemini-3.5-flash-lite
 //   DATA_DIR        — natijalar saqlanadigan papka (Railway volume), odatiy: ./data
 //   START_DATE      — reja boshlanadigan kun, odatiy: 2026-12-18
 //   REMIND_HOUR     — kunlik eslatma soati (Toshkent vaqti), odatiy: 9
@@ -18,7 +18,7 @@ const { PLAN, LIS, RD, WR, SP } = require("./data");
 const TOKEN = process.env.BOT_TOKEN;
 if (!TOKEN) { console.error("BOT_TOKEN topilmadi. Railway Variables'ga qo'shing."); process.exit(1); }
 const GKEY = process.env.GEMINI_API_KEY || "";
-const GMODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GMODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const START = (process.env.START_DATE || "2026-12-18").split("-").map(Number);
 const REMIND_HOUR = Number(process.env.REMIND_HOUR || 9);
