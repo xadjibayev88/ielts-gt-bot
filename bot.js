@@ -304,9 +304,9 @@ Return only JSON with this shape:
  "next":[string, ...] (2-3 concrete things to practise next, Uzbek),
  "better": string (one improved paragraph or answer section in English, based on the candidate's ideas)}`;
 }
-async function gemini(prompt, audioB64) {
+async function gemini(prompt, audioB64, mime) {
   const parts = [{ text: prompt }];
-  if (audioB64) parts.push({ inline_data: { mime_type: "audio/ogg", data: audioB64 } });
+  if (audioB64) parts.push({ inline_data: { mime_type: mime || "audio/ogg", data: audioB64 } });
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GMODEL}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": GKEY },

@@ -33,7 +33,7 @@ module.exports = function startWebApp(o) {
     res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
   const readBody = req => new Promise((ok, no) => {
-    let b = ""; req.on("data", c => { b += c; if (b.length > 2e5) { no(new Error("big")); req.destroy(); } });
+    let b = ""; req.on("data", c => { b += c; if (b.length > 12e6) { no(new Error("big")); req.destroy(); } });
     req.on("end", () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } });
   });
   const state = u => ({
@@ -83,8 +83,11 @@ module.exports = function startWebApp(o) {
           const kind = b.kind === "s" ? "s" : "w";
           const pr = (kind === "w" ? WR : SP).find(x => x.id === b.id);
           const text = String(b.text || "").slice(0, 12000);
-          if (!pr || text.trim().split(/\s+/).length < 20) return send(res, 400, { error: "Javob juda qisqa: kamida bir necha gap yozing." });
-          const fb = await gemini(gradePrompt(kind, pr, text, false));
+          const audio = kind === "s" && typeof b.audio === "string" && b.audio.length > 1000 ? b.audio : null;
+          const mime = /^audio\/(webm|ogg|mp4|mpeg|aac|wav)/.test(String(b.mime)) ? String(b.mime).split(";")[0] : "audio/webm";
+          if (!pr) return send(res, 400, { error: "Topshiriq topilmadi." });
+          if (!audio && text.trim().split(/\s+/).length < 20) return send(res, 400, { error: "Javob juda qisqa: kamida bir necha gap yozing." });
+          const fb = await gemini(gradePrompt(kind, pr, text, !!audio), audio, mime);
           const ov = Number(fb.overall);
           if (isFinite(ov) && ov > 0) { u.results.push({ id: pr.id, sec: kind === "w" ? "Writing" : "Speaking", t: pr.lv, s: ov, n: 9, d: todayIso(), band: 1 }); persist(); }
           return send(res, 200, { fb, state: state(u) });
