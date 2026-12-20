@@ -74,7 +74,9 @@ async function longText(ctx, text, extra) {
 }
 
 /* ---------- Menyu ---------- */
-const MENU = new InlineKeyboard()
+// Mini App manzili (Railway domeni). Bo'lsa, menyuning tepasida «Ilovani ochish» tugmasi chiqadi.
+const APP_URL = (process.env.APP_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? "https://" + process.env.RAILWAY_PUBLIC_DOMAIN : "")).replace(/\/$/, "");
+const MENU = (APP_URL ? new InlineKeyboard().webApp("\uD83D\uDCF1 Ilovani ochish", APP_URL + "/").row() : new InlineKeyboard())
   .text("\uD83D\uDCC5 Reja", "m:reja").text("\uD83C\uDFA7 Listening", "m:lis").row()
   .text("\uD83D\uDCD6 Reading", "m:rd").text("\u270D\uFE0F Writing", "m:wr").row()
   .text("\uD83D\uDDE3 Speaking", "m:sp").text("\uD83D\uDCCA Natijalar", "m:res").row()
@@ -534,6 +536,8 @@ if (require.main === module) bot.api.setMyCommands([
   { command: "bekor", description: "Joriy mashqni bekor qilish" }
 ]).catch(() => {});
 if (require.main === module) {
+  require("./webapp")({ TOKEN, DB, persist, PLAN, LIS, RD, WR, SP, todayN, todayIso, dayDate, estimate, audioFor, GKEY, gemini, gradePrompt, TITLE, START });
+  if (APP_URL) bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: "Ilova", web_app: { url: APP_URL + "/" } } }).catch(e => console.error("menu button:", e.message));
   // Yangi foydalanuvchi botni ochganda (/start dan oldin) ko'radigan matn va profildagi qisqa tavsif
   bot.api.setMyDescription("Tayyorgarlik uchun\n\n" + TITLE + ".\n\nHar kuni: Listening, Reading, Writing va Speaking mashqlari, kunlik reja va taxminiy IELTS/CLB balli. Boshlash uchun \u00abStart\u00bb tugmasini bosing.").catch(e => console.error("setMyDescription:", e.message));
   bot.api.setMyShortDescription("Tayyorgarlik uchun: " + TITLE).catch(e => console.error("setMyShortDescription:", e.message));

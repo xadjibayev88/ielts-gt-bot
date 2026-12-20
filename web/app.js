@@ -1,0 +1,204 @@
+// IELTS 30 kunlik reja — Telegram Mini App (egasi 2026-12-20)
+(() => {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const initData = tg && tg.initData || "";
+  if (tg) { tg.ready(); tg.expand(); document.documentElement.dataset.scheme = tg.colorScheme === "light" ? "light" : "dark"; try { tg.setHeaderColor("#0E1430"); tg.setBackgroundColor(getComputedStyle(document.body).backgroundColor); } catch (e) {} }
+  const $ = s => document.querySelector(s);
+  const view = $("#view");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const words = s => (String(s).trim().match(/[A-Za-z0-9'\u2019-]+/g) || []).length;
+  const OY = ["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"];
+  const HK = ["yakshanba","dushanba","seshanba","chorshanba","payshanba","juma","shanba"];
+  const TFNG = ["TRUE", "FALSE", "NOT GIVEN"];
+  const NM = { L: "Listening", R: "Reading", W: "Writing", S: "Speaking" };
+  const T5 = { L: 5, R: 4, W: 5, S: 5 }, T6 = { L: 5.5, R: 5, W: 5.5, S: 5.5 };
+  const haptic = t => { try { tg && tg.HapticFeedback && (t === "ok" || t === "err" ? tg.HapticFeedback.notificationOccurred(t === "ok" ? "success" : "error") : tg.HapticFeedback.impactOccurred("light")); } catch (e) {} };
+  const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2600); };
+
+  let C = null, S = null, tab = "plan", sub = null, sec = "L";
+  const local = !initData; // brauzerda ochilsa — ma'lumot shu qurilmada saqlanadi
+  const LKEY = "ielts.local.v1";
+
+  async function api(path, body) {
+    if (local) return localApi(path, body);
+    const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "x-init-data": initData, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Xatolik");
+    return j;
+  }
+  function lget() { try { return JSON.parse(localStorage.getItem(LKEY)) || { done: {}, results: [], mocks: [] }; } catch (e) { return { done: {}, results: [], mocks: [] }; } }
+  function lset(v) { try { localStorage.setItem(LKEY, JSON.stringify(v)); } catch (e) {} }
+  function today() { const d = new Date(Date.now() + 5 * 3600e3); return d.toISOString().slice(0, 10); }
+  function localState(u) {
+    const st = [2026, 12, 18], t0 = Date.UTC(st[0], st[1] - 1, st[2]);
+    const n = Math.floor((new Date(today() + "T00:00:00Z") - t0) / 864e5) + 1;
+    return { title: $("#title").textContent, start: st, today: n, days: C.PLAN.reduce((a, w) => a + w.days.length, 0), done: u.done, results: u.results.slice(-60), mocks: u.mocks.slice(-20), est: null, grade: false };
+  }
+  async function localApi(path, b) {
+    const u = lget();
+    if (path === "/api/done") u.done["d" + b.n] = !u.done["d" + b.n];
+    if (path === "/api/result") u.results.push({ ...b, d: today() });
+    if (path === "/api/mock") u.mocks.push({ ...b, d: today() });
+    if (path === "/api/grade") throw new Error("Baholash faqat Telegram bot ichida ishlaydi.");
+    lset(u); return localState(u);
+  }
+
+  const dayDate = n => new Date(Date.UTC(S.start[0], S.start[1] - 1, S.start[2] + n - 1));
+  const dlabel = d => d.getUTCDate() + "-" + OY[d.getUTCMonth()] + ", " + HK[d.getUTCDay()];
+  const DAYS = () => C.PLAN.flatMap(w => w.days.map(d => ({ w: w.w, d })));
+  const doneCount = () => Object.values(S.done).filter(Boolean).length;
+
+  function hero() {
+    const total = S.days, dn = doneCount();
+    $("#ringTxt").textContent = dn + "/" + total;
+    $("#ringFill").style.strokeDashoffset = String(119.4 * (1 - dn / total));
+    const n = S.today;
+    $("#todayLbl").textContent = n < 1 ? "Reja " + dlabel(dayDate(1)) + " boshlanadi" : n > total ? "Reja tugadi" : n + "-kun · " + dlabel(dayDate(n));
+  }
+  const SECGO = { listening: "L", reading: "R", writing: "W", speaking: "S" };
+
+  /* ---------- Reja ---------- */
+  function renderPlan() {
+    const D = DAYS(), n = Math.min(Math.max(S.today, 1), D.length), x = D[n - 1];
+    let h = `<section class="card today fade"><div class="row" style="margin:0;justify-content:space-between"><span class="chip">${n}-kun · ${esc(dlabel(dayDate(n)))}${S.today === n ? " · bugun" : ""}</span>${x.d[3] ? '<span class="chip mock">Sinov testi kuni</span>' : ""}</div>
+      <p class="task">${esc(x.d[0])}</p><p class="extra">Qo'shimcha: ${esc(x.d[1])}</p>
+      <div class="row"><button class="btn ${S.done["d" + n] ? "ok" : "pri"}" data-done="${n}">${S.done["d" + n] ? "✓ Bajarildi" : "Bajarildi deb belgilash"}</button>${SECGO[x.d[2]] ? `<button class="btn" data-go="${SECGO[x.d[2]]}">Mashqqa o'tish</button>` : `<button class="btn" data-tab="results">Ballni yozish</button>`}</div></section>`;
+    let k = 0;
+    for (const w of C.PLAN) {
+      h += `<div class="week">${esc(w.w)}</div>`;
+      for (const d of w.days) {
+        k++;
+        const cls = (S.done["d" + k] ? " done" : "") + (k === S.today ? " now" : "");
+        h += `<button class="day${cls}" data-done="${k}"><span class="n">${S.done["d" + k] ? "✓" : k}</span><span class="t">${esc(d[0])}<small>${esc(dlabel(dayDate(k)))}${d[3] ? " · sinov testi" : ""}</small></span></button>`;
+      }
+    }
+    view.innerHTML = h;
+  }
+
+  /* ---------- Mashq ---------- */
+  const LISTS = () => ({ L: C.LIS, R: C.RD, W: C.WR, S: C.SP });
+  function bestOf(id) { const r = S.results.filter(x => x.id === id); if (!r.length) return ""; const b = r[r.length - 1]; return b.band ? "≈ " + b.s : b.s + "/" + b.n; }
+  function renderPractice() {
+    if (sub) return renderEx();
+    let h = `<div class="seg">${["L", "R", "W", "S"].map(k => `<button data-sec="${k}" class="${sec === k ? "on" : ""}">${NM[k]}</button>`).join("")}</div>`;
+    const list = LISTS()[sec];
+    h += list.map(e => `<button class="card item fade" data-ex="${e.id}"><span><b>${esc(e.t || e.lv)}</b><span class="mut">${esc(e.d || (e.k ? (sec === "W" ? "Task " + e.k + " · " + e.m + " daqiqa · kamida " + e.min + " so'z" : "Speaking " + e.k + "-qism") : ""))}</span></span><span class="badge">${esc(bestOf(e.id))}</span></button>`).join("");
+    view.innerHTML = h;
+  }
+  function renderEx() {
+    const e = LISTS()[sec].find(x => x.id === sub);
+    let h = `<button class="back" data-back="1">← Ro'yxatga qaytish</button><section class="card fade"><h2>${esc(e.t || e.lv)}</h2>`;
+    if (sec === "L" || sec === "R") {
+      h += `<p class="mut">${esc(e.d)}</p>`;
+      if (sec === "L") h += `<audio controls preload="none" src="${local ? "" : "/api/audio/" + e.id}" id="aud"></audio>${local ? '<p class="mut">Audio faqat Telegram ichida ishlaydi.</p>' : ""}<details><summary class="mut">Matnni ko'rsatish</summary><p class="text">${esc(e.lines.map(l => l[1]).join("\n\n"))}</p></details>`;
+      else h += `<p class="text">${esc(e.text)}</p>`;
+      h += `</section><section class="card" id="qs">` + e.qs.map((q, i) => {
+        const opts = q.o || (e.tfng ? TFNG : null);
+        return `<div class="q" data-i="${i}"><p>${i + 1}. ${esc(q.q)}</p>` + (opts ? `<div class="opts">${opts.map((o, j) => `<button class="opt" data-q="${i}" data-o="${j}">${q.o ? "ABC"[j] + ") " : ""}${esc(o)}</button>`).join("")}</div>` : `<input data-qi="${i}" autocomplete="off" autocapitalize="off" placeholder="Javob">`) + `</div>`;
+      }).join("") + `<button class="btn pri wide" id="check" style="margin-top:12px">Tekshirish</button><div id="res"></div></section>`;
+    } else if (sec === "W") {
+      h += `<p class="mut">Task ${e.k} · ${e.m} daqiqa · kamida ${e.min} so'z</p><p class="text">${esc(e.p)}</p></section>
+        <section class="card"><textarea id="ans" placeholder="Javobingizni ingliz tilida yozing..."></textarea><div class="meta"><span id="wc">0 so'z</span><span id="tm">${e.m}:00</span></div>
+        <button class="btn pri wide" id="grade" style="margin-top:12px">${S.grade ? "Baholash" : "So'zlarni sanash"}</button><div id="res"></div></section>`;
+    } else {
+      h += `<p class="text">${esc(e.p)}</p><p class="mut">${e.prep ? "1 daqiqa tayyorlaning, so'ng " + e.m + " daqiqa gapiring." : "Har savolga 2–3 gap bilan javob bering."}</p></section>
+        <section class="card"><p class="mut">Ovoz bilan javob berib, talaffuzingizni ham baholatish uchun botga ovozli xabar yuboring. Bu yerda javobni yozib baholatish mumkin.</p><textarea id="ans" placeholder="Javobingizni yozing..." style="min-height:160px"></textarea><div class="meta"><span id="wc">0 so'z</span><span></span></div>
+        <button class="btn pri wide" id="grade" style="margin-top:12px">Baholash</button><div id="res"></div></section>`;
+    }
+    view.innerHTML = h;
+    window.scrollTo(0, 0);
+    const ans = $("#ans");
+    if (ans) ans.addEventListener("input", () => { $("#wc").textContent = words(ans.value) + " so'z"; });
+    if (sec === "W") { const t0 = Date.now(); clearInterval(renderEx.tm); renderEx.tm = setInterval(() => { const el = $("#tm"); if (!el) return clearInterval(renderEx.tm); const left = e.m * 60 - Math.floor((Date.now() - t0) / 1000); el.textContent = left >= 0 ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "Vaqt tugadi"; }, 1000); }
+  }
+  const picks = {};
+  async function check() {
+    const e = LISTS()[sec].find(x => x.id === sub); let s = 0;
+    e.qs.forEach((q, i) => {
+      const opts = q.o || (e.tfng ? TFNG : null);
+      if (opts) {
+        const v = picks[i]; const ok = v != null && q.a.includes(String(v)); if (ok) s++;
+        document.querySelectorAll(`.opt[data-q="${i}"]`).forEach(b => { const j = b.dataset.o; b.classList.toggle("right", q.a.includes(j)); b.classList.toggle("wrong", String(v) === j && !ok); b.disabled = true; });
+      } else {
+        const inp = document.querySelector(`[data-qi="${i}"]`); const ok = q.a.includes(norm(inp.value)); if (ok) s++;
+        inp.classList.add(ok ? "right" : "wrong"); inp.disabled = true;
+        if (!ok) inp.insertAdjacentHTML("afterend", `<div class="fix">To'g'ri javob: ${esc(q.show || q.a[0])}</div>`);
+      }
+    });
+    const n = e.qs.length; haptic(s / n >= .6 ? "ok" : "err");
+    $("#check").remove();
+    $("#res").innerHTML = `<div style="margin-top:14px"><span class="score">${s} / ${n}</span><p class="mut">${s / n >= .6 ? "Yaxshi natija. Xato javoblarni matndan topib, sababini yozib qo'ying." : "Xato javoblarni matndan qidirib toping. 2–3 kundan keyin shu mashqni qayta ishlang."}</p><button class="btn wide" data-back="1">Boshqa mashq</button></div>`;
+    try { S = await api("/api/result", { id: e.id, sec: NM[sec], t: e.t, s, n }); hero(); } catch (err) { toast(err.message); }
+  }
+  async function gradeIt() {
+    const e = LISTS()[sec].find(x => x.id === sub), txt = $("#ans").value, n = words(txt);
+    if (sec === "W" && !S.grade) { toast(n + " so'z" + (n < e.min ? ` — kamida ${e.min} kerak` : "")); return; }
+    if (n < 20) { toast("Avval kamida bir necha gap yozing."); return; }
+    const b = $("#grade"); b.disabled = true; b.textContent = "Tekshirilmoqda, 20–40 soniya...";
+    try {
+      const r = await api("/api/grade", { kind: sec === "W" ? "w" : "s", id: e.id, text: txt });
+      S = r.state; const fb = r.fb; haptic("ok");
+      const L = a => (Array.isArray(a) ? a : []).map(x => `<li>${esc(x)}</li>`).join("");
+      $("#res").innerHTML = `<div class="fb" style="margin-top:14px"><span class="score">≈ ${esc(fb.overall ?? "—")}</span>
+        <p class="mut">${(fb.criteria || []).map(c => esc(c.name) + ": " + (c.band == null ? "—" : esc(c.band))).join(" · ")}</p>
+        <h3>Yaxshi tomonlar</h3><ul>${L(fb.strengths)}</ul>
+        ${(fb.mistakes || []).length ? "<h3>Xatolar</h3>" + fb.mistakes.map(m => `<div class="mist">✗ ${esc(m.wrong)}<br>✓ <b>${esc(m.right)}</b><br><span class="mut">${esc(m.why)}</span></div>`).join("") : ""}
+        <h3>Keyingi mashq</h3><ul>${L(fb.next)}</ul>${fb.better ? `<h3>Yaxshilangan namuna</h3><p class="text">${esc(fb.better)}</p>` : ""}
+        <p class="mut">Bu taxminiy baho, rasmiy IELTS balli emas.</p></div>`;
+      b.remove();
+    } catch (err) { haptic("err"); toast(err.message); b.disabled = false; b.textContent = "Qayta urinish"; }
+  }
+
+  /* ---------- Natija ---------- */
+  function renderResults() {
+    let h = `<section class="card fade"><h2>Taxminiy ball</h2><p class="mut">Rasmiy IELTS balli emas. Sinov testi ballari ko'proq hisobga olinadi.</p><div class="bands">`;
+    for (const k of ["L", "R", "W", "S"]) {
+      const e = S.est && S.est[k];
+      h += e ? `<div class="band ${e.b >= T5[k] ? "ok" : "no"}"><small>${NM[k]}</small><b>${e.b.toFixed(1)}</b><small>${e.b >= T6[k] ? "CLB 6 bor" : e.b >= T5[k] ? "CLB 5 bor" : "CLB 5 uchun " + T5[k].toFixed(1) + " kerak"}</small></div>` : `<div class="band"><small>${NM[k]}</small><b>—</b><small>ma'lumot yo'q</small></div>`;
+    }
+    h += `</div></section><section class="card"><h2>Sinov testi ballini qo'shish</h2><p class="mut">British Council, IDP yoki kitobdagi to'liq testdan olingan ball.</p><div class="grid4">` +
+      ["L", "R", "W", "S"].map(k => `<label><span class="mut">${k}</span><select id="m${k}"><option value="">—</option>${Array.from({ length: 13 }, (_, i) => 3 + i * .5).map(v => `<option>${v}</option>`).join("")}</select></label>`).join("") +
+      `</div><button class="btn pri wide" id="addMock" style="margin-top:12px">Saqlash</button></section>`;
+    if (S.mocks.length) h += `<section class="card"><h2>Sinov testlari</h2>${S.mocks.slice().reverse().map(m => `<div class="hist"><span>${esc(m.d)}</span><span>${["L", "R", "W", "S"].map(k => k + " " + (m[k] ?? "—")).join(" · ")}</span></div>`).join("")}</section>`;
+    h += `<section class="card"><h2>Mashqlar tarixi</h2>${S.results.length ? S.results.slice().reverse().slice(0, 20).map(r => `<div class="hist"><span>${esc(r.d)} · ${esc(r.sec)}</span><span>${r.band ? "≈ " + r.s : r.s + "/" + r.n}</span></div>`).join("") : '<p class="empty">Hali mashq ishlanmagan. Listening yoki Reading\'dan boshlang.</p>'}</section>`;
+    view.innerHTML = h;
+  }
+
+  function render() {
+    hero();
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+    if (tg && tg.BackButton) { if (tab === "practice" && sub) tg.BackButton.show(); else tg.BackButton.hide(); }
+    ({ plan: renderPlan, practice: renderPractice, results: renderResults })[tab]();
+  }
+
+  document.addEventListener("click", async ev => {
+    const t = ev.target.closest("button"); if (!t) return;
+    if (t.dataset.t) { tab = t.dataset.t; sub = null; haptic(); render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
+    if (t.dataset.done) { haptic(); try { S = await api("/api/done", { n: +t.dataset.done }); render(); } catch (e) { toast(e.message); } return; }
+    if (t.dataset.go) { tab = "practice"; sec = t.dataset.go; sub = null; render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.sec) { sec = t.dataset.sec; haptic(); render(); return; }
+    if (t.dataset.ex) { sub = t.dataset.ex; for (const k in picks) delete picks[k]; haptic(); render(); return; }
+    if (t.dataset.back) { sub = null; render(); return; }
+    if (t.dataset.q != null && t.classList.contains("opt")) { picks[t.dataset.q] = t.dataset.o; document.querySelectorAll(`.opt[data-q="${t.dataset.q}"]`).forEach(b => b.classList.toggle("sel", b === t)); haptic(); return; }
+    if (t.id === "check") return check();
+    if (t.id === "grade") return gradeIt();
+    if (t.id === "addMock") {
+      const b = {}; ["L", "R", "W", "S"].forEach(k => { const v = $("#m" + k).value; if (v) b[k] = +v; });
+      if (!Object.keys(b).length) return toast("Kamida bitta ballni tanlang.");
+      try { S = await api("/api/mock", b); haptic("ok"); toast("Saqlandi"); render(); } catch (e) { toast(e.message); }
+    }
+  });
+  if (tg && tg.BackButton) tg.BackButton.onClick(() => { sub = null; render(); });
+
+  (async () => {
+    view.innerHTML = '<p class="empty">Yuklanmoqda...</p>';
+    try {
+      C = await (await fetch("/content.json")).json();
+      S = await api("/api/state");
+      if (S.title) $("#title").textContent = S.title;
+      render();
+    } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  })();
+})();
