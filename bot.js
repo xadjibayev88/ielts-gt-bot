@@ -83,11 +83,14 @@ const back = () => new InlineKeyboard().text("\u2B05\uFE0F Menyu", "m:home");
 
 const bot = new Bot(TOKEN);
 
+// Bot va bosh menyu sarlavhasi (egasi 2026-12-20)
+const TITLE = "Hojiboyev Islomjonning Kanadaga ketish uchun 30 kunlik o'quv rejasi \u2014 IELTS olish uchun";
+
 async function home(ctx, edit) {
   const u = user(ctx);
   const n = todayN();
   const done = Object.values(u.done).filter(Boolean).length;
-  let t = "<b>IELTS General: 30 kunlik mashq</b>\nMaqsad: Kanada RCIP uchun har bo'limda kamida CLB 5.\n\n" +
+  let t = "<i>Tayyorgarlik uchun</i>\n<b>" + TITLE + "</b>\n\nMaqsad: Kanada RCIP uchun har bo'limda kamida CLB 5.\n\n" +
     "CLB 5 uchun kerakli ball (qavsda CLB 6):\nListening 5.0 (5.5) \u00b7 Reading 4.0 (5.0)\nWriting 5.0 (5.5) \u00b7 Speaking 5.0 (5.5)\n\n" +
     "Bajarildi: <b>" + done + " / " + DAYS.length + "</b> kun";
   if (n >= 1 && n <= DAYS.length) t += "\nBugun: <b>" + n + "-kun</b> \u2014 " + esc(DAYS[n - 1].d[0]);
@@ -531,6 +534,9 @@ if (require.main === module) bot.api.setMyCommands([
   { command: "bekor", description: "Joriy mashqni bekor qilish" }
 ]).catch(() => {});
 if (require.main === module) {
+  // Yangi foydalanuvchi botni ochganda (/start dan oldin) ko'radigan matn va profildagi qisqa tavsif
+  bot.api.setMyDescription("Tayyorgarlik uchun\n\n" + TITLE + ".\n\nHar kuni: Listening, Reading, Writing va Speaking mashqlari, kunlik reja va taxminiy IELTS/CLB balli. Boshlash uchun \u00abStart\u00bb tugmasini bosing.").catch(e => console.error("setMyDescription:", e.message));
+  bot.api.setMyShortDescription("Tayyorgarlik uchun: " + TITLE).catch(e => console.error("setMyShortDescription:", e.message));
   bot.start({ drop_pending_updates: true, onStart: i => console.log("Bot ishga tushdi: @" + i.username) });
   process.once("SIGTERM", () => bot.stop());
   process.once("SIGINT", () => bot.stop());
