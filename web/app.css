@@ -79,3 +79,5 @@ textarea{min-height:220px;resize:vertical;line-height:1.55}
 .recbtn svg{width:26px;height:26px;fill:#fff}
 .recbtn.on{background:var(--bad);animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(255,107,122,.18)}}
 .tip{font-size:12.5px;color:var(--mut);background:var(--card2);border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.5}
+
+.brand{display:flex;gap:12px;align-items:center;margin-bottom:6px}.brand img{width:48px;height:48px;border-radius:12px;flex:none;box-shadow:0 6px 16px rgba(0,0,0,.3)}.brand .eyebrow{margin:0 0 2px}.brand h1{margin:0!important}

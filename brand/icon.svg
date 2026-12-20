@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C4DFF"/><stop offset=".5" stop-color="#4F7CF7"/><stop offset="1" stop-color="#14B8C6"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF5A5F"/><stop offset="1" stop-color="#E11D48"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <!-- ochiq kitob -->
+  <path d="M96 318c56-22 112-22 160 6v118c-48-28-104-28-160-6z" fill="#fff"/>
+  <path d="M416 318c-56-22-112-22-160 6v118c48-28 104-28 160-6z" fill="#EAF0FF"/>
+  <path d="M256 324v118" stroke="#4F7CF7" stroke-width="6" stroke-linecap="round"/>
+  <path d="M126 352c36-10 72-8 104 6M126 384c36-10 72-8 104 6M286 358c32-14 68-16 104-6M286 390c32-14 68-16 104-6" stroke="#B8C7F2" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <!-- zarang bargi -->
+  <path fill="url(#leaf)" d="M256 62l26 52 30-14-10 62 42-44 10 26 44-10-16 52 20 10-78 62 8 30-62-10v62h-28v-62l-62 10 8-30-78-62 20-10-16-52 44 10 10-26 42 44-10-62 30 14z"/>
+  <!-- belgi: tasdiq -->
+  <path d="M224 196l22 22 44-46" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
