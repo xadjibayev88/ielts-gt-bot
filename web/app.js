@@ -48,29 +48,33 @@
   const dlabel = d => d.getUTCDate() + "-" + OY[d.getUTCMonth()] + ", " + HK[d.getUTCDay()];
   const DAYS = () => C.PLAN.flatMap(w => w.days.map(d => ({ w: w.w, d })));
   const doneCount = () => Object.values(S.done).filter(Boolean).length;
+  // Joriy kun — taqvim emas, birinchi bajarilmagan kun (egasi 2026-12-20)
+  const curDay = () => { for (let k = 1; k <= S.days; k++) if (!S.done["d" + k]) return k; return S.days; };
+  let pick = 0; // ro'yxatdan tanlangan kun (0 = joriy kun)
 
   function hero() {
     const total = S.days, dn = doneCount();
     $("#ringTxt").textContent = dn + "/" + total;
     $("#ringFill").style.strokeDashoffset = String(119.4 * (1 - dn / total));
-    const n = S.today;
-    $("#todayLbl").textContent = n < 1 ? "Reja hali boshlanmagan" : n > total ? "Reja tugadi" : n + "-kun · " + total + " kundan";
+    $("#todayLbl").textContent = dn >= total ? "Reja tugadi — tabriklaymiz!" : curDay() + "-kun · " + total + " kundan";
   }
   const SECGO = { listening: "L", reading: "R", writing: "W", speaking: "S" };
 
   /* ---------- Reja ---------- */
   function renderPlan() {
-    const D = DAYS(), n = Math.min(Math.max(S.today, 1), D.length), x = D[n - 1];
-    let h = `<section class="card today fade"><div class="row" style="margin:0;justify-content:space-between"><span class="chip">${n}-kun${S.today === n ? " · bugun" : ""}</span>${x.d[3] ? '<span class="chip mock">Sinov testi kuni</span>' : ""}</div>
+    const D = DAYS(), cur = curDay(), n = pick || cur, x = D[n - 1], isDone = !!S.done["d" + n];
+    const tag = n === cur && !isDone ? " · navbatdagi" : isDone ? " · bajarilgan" : "";
+    let h = `<section class="card today fade" id="dayCard"><div class="row" style="margin:0;justify-content:space-between"><span class="chip">${n}-kun${tag}</span>${x.d[3] ? '<span class="chip mock">Sinov testi kuni</span>' : ""}</div>
       <p class="task">${esc(x.d[0])}</p><p class="extra">Qo'shimcha: ${esc(x.d[1])}</p>
-      <div class="row"><button class="btn ${S.done["d" + n] ? "ok" : "pri"}" data-done="${n}">${S.done["d" + n] ? "✓ Bajarildi" : "Bajarildi deb belgilash"}</button>${SECGO[x.d[2]] ? `<button class="btn" data-go="${SECGO[x.d[2]]}">Mashqqa o'tish</button>` : `<button class="btn" data-tab="results">Ballni yozish</button>`}</div></section>`;
+      <div class="acts">${SECGO[x.d[2]] ? `<button class="btn" data-go="${SECGO[x.d[2]]}">Mashqqa o'tish</button>` : `<button class="btn" data-tab="results">Ballni yozish</button>`}<button class="btn ${isDone ? "ok" : "pri"}" data-toggle="${n}">${isDone ? "✓ Bajarildi" : "Bajarildi"}</button></div>
+      ${pick && pick !== cur ? `<button class="linkbtn" data-pick="0">← Navbatdagi kunga (${cur}-kun) qaytish</button>` : ""}</section>`;
     let k = 0;
     for (const w of C.PLAN) {
       h += `<div class="week">${esc(w.w)}</div>`;
       for (const d of w.days) {
         k++;
-        const cls = (S.done["d" + k] ? " done" : "") + (k === S.today ? " now" : "");
-        h += `<button class="day${cls}" data-done="${k}"><span class="n">${S.done["d" + k] ? "✓" : k}</span><span class="t">${esc(d[0])}${d[3] ? "<small>To'liq sinov testi</small>" : ""}</span></button>`;
+        const cls = (S.done["d" + k] ? " done" : "") + (k === cur ? " now" : "") + (k === n ? " sel" : "");
+        h += `<button class="day${cls}" data-pick="${k}"><span class="n">${S.done["d" + k] ? "✓" : k}</span><span class="t">${esc(d[0])}${d[3] ? "<small>To'liq sinov testi</small>" : ""}</span></button>`;
       }
     }
     view.innerHTML = h;
@@ -266,8 +270,18 @@
     const t = ev.target.closest("button"); if (!t) return;
     if (t.dataset.t) { stopClock(); stopRec(); tab = t.dataset.t; sub = null; haptic(); render(); window.scrollTo(0, 0); return; }
     if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
-    if (t.dataset.done) { haptic(); try { S = await api("/api/done", { n: +t.dataset.done }); render(); } catch (e) { toast(e.message); } return; }
-    if (t.dataset.go) { tab = "practice"; sec = t.dataset.go; sub = null; render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.pick != null) { pick = +t.dataset.pick; haptic(); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (t.dataset.toggle) {
+      const n = +t.dataset.toggle, was = !!S.done["d" + n];
+      try {
+        S = await api("/api/done", { n });
+        if (!was) { haptic("ok"); pick = 0; const c = curDay(); toast(doneCount() >= S.days ? "Barcha 30 kun bajarildi!" : n + "-kun bajarildi. Navbatdagi: " + c + "-kun"); }
+        else haptic();
+        render(); window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (e) { toast(e.message); }
+      return;
+    }
+    if (t.dataset.go) { pick = 0; tab = "practice"; sec = t.dataset.go; sub = null; render(); window.scrollTo(0, 0); return; }
     if (t.dataset.sec) { sec = t.dataset.sec; haptic(); render(); return; }
     if (t.dataset.ex) { sub = t.dataset.ex; for (const k in picks) delete picks[k]; haptic(); render(); return; }
     if (t.dataset.back) { stopClock(); stopRec(); sub = null; render(); return; }
