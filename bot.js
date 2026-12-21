@@ -14,6 +14,7 @@ const path = require("path");
 const { Bot, InlineKeyboard, InputFile } = require("grammy");
 const googleTTS = require("google-tts-api");
 const { PLAN, LIS, RD, WR, SP } = require("./data");
+const G = require("./game");
 
 const TOKEN = process.env.BOT_TOKEN;
 if (!TOKEN) { console.error("BOT_TOKEN topilmadi. Railway Variables'ga qo'shing."); process.exit(1); }
@@ -42,7 +43,8 @@ function user(ctx) {
   const id = String(ctx.from.id);
   if (!DB[id]) DB[id] = { done: {}, results: [], mocks: [], remind: true, chat: ctx.chat && ctx.chat.id, last: "" };
   if (ctx.chat) DB[id].chat = ctx.chat.id;
-  return DB[id];
+  if (ctx.from.first_name) DB[id].name = String(ctx.from.first_name).slice(0, 40);
+  return G.ensure(DB[id]);
 }
 const SES = new Map(); // vaqtinchalik holat: test, yozish kutilmoqda va h.k.
 const ses = ctx => { const k = String(ctx.from.id); if (!SES.has(k)) SES.set(k, {}); return SES.get(k); };
@@ -95,6 +97,8 @@ async function home(ctx, edit) {
   let t = "<i>Tayyorgarlik uchun</i>\n<b>" + TITLE + "</b>\n\nMaqsad: Kanada RCIP uchun har bo'limda kamida CLB 5.\n\n" +
     "CLB 5 uchun kerakli ball (qavsda CLB 6):\nListening 5.0 (5.5) \u00b7 Reading 4.0 (5.0)\nWriting 5.0 (5.5) \u00b7 Speaking 5.0 (5.5)\n\n" +
     "Bajarildi: <b>" + done + " / " + DAYS.length + "</b> kun";
+  const st = G.streak(u), xp = G.totalXp(u), lv = G.level(xp);
+  t += "\n\uD83D\uDD25 Ketma-ket: <b>" + st.cur + " kun</b> \u00b7 \u26A1 <b>" + xp + " XP</b> \u00b7 " + lv.n + "-daraja (" + lv.name + ")";
   if (n >= 1 && n <= DAYS.length) t += "\nBugun: <b>" + n + "-kun</b> \u2014 " + esc(DAYS[n - 1].d[0]);
   else if (n < 1) t += "\nReja " + dlabel(dayDate(1)) + " kuni boshlanadi.";
   const opt = { parse_mode: "HTML", reply_markup: MENU };
@@ -142,7 +146,7 @@ bot.command("reja", ctx => showPlan(ctx, 0));
 bot.callbackQuery(/^p:g:(\d+)$/, async ctx => { await ctx.answerCallbackQuery(); await showPlan(ctx, +ctx.match[1], true); });
 bot.callbackQuery(/^p:t:(\d+)$/, async ctx => {
   const u = user(ctx), n = +ctx.match[1], k = "d" + n;
-  u.done[k] = !u.done[k]; persist();
+  u.done[k] = !u.done[k]; if (u.done[k]) G.award(u, 20, k); persist();
   await ctx.answerCallbackQuery(u.done[k] ? "Barakalla!" : "Belgi olindi");
   await showPlan(ctx, n, true);
 });
@@ -254,7 +258,7 @@ bot.callbackQuery(/^q:a:(\d+):(\d+)$/, async ctx => {
 async function finishQuiz(ctx) {
   const s = ses(ctx), z = s.quiz, u = user(ctx), n = z.ex.qs.length;
   u.results.push({ id: z.ex.id, sec: z.sec, t: z.ex.t, s: z.s, n, d: todayIso() });
-  u.results = u.results.slice(-300); persist();
+  u.results = u.results.slice(-300); G.award(u, 10 + Math.round(z.s / n * 20)); persist();
   const min = z.t0 ? Math.round((Date.now() - z.t0) / 60000) : null;
   let t = "<b>Natija: " + z.s + " / " + n + "</b>" + (min != null ? " \u00b7 " + min + " daqiqa" : "") + "\n\n" +
     (z.s / n >= .6 ? "Yaxshi natija. Xato javoblarni matndan topib, sababini xatolar daftariga yozing." : "Xato javoblarni matndan qidirib toping va sababini yozing. Keyin shu mashqni 2\u20133 kundan so'ng qayta ishlang.") +
@@ -337,7 +341,9 @@ async function grade(ctx, kind, p, text, audioB64) {
   try {
     const fb = await gemini(gradePrompt(kind, p, text, !!audioB64), audioB64);
     const u = user(ctx), ov = Number(fb.overall);
-    if (isFinite(ov) && ov > 0) { u.results.push({ id: p.id, sec: kind === "w" ? "Writing" : "Speaking", t: p.lv, s: ov, n: 9, d: todayIso(), band: 1 }); persist(); }
+    if (isFinite(ov) && ov > 0) { u.results.push({ id: p.id, sec: kind === "w" ? "Writing" : "Speaking", t: p.lv, s: ov, n: 9, d: todayIso(), band: 1 });
+      for (const m of (Array.isArray(fb.mistakes) ? fb.mistakes : []).slice(0, 8)) G.addErr(u, { sec: kind === "w" ? "Writing" : "Speaking", src: p.lv, wrong: m.wrong, right: m.right, why: m.why });
+      G.award(u, 30); persist(); }
     await ctx.api.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
     await longText(ctx, fbText(fb), { parse_mode: "HTML" });
     if (fb.better) await longText(ctx, "\uD83D\uDCA1 Yaxshilangan namuna:\n\n" + fb.better);
@@ -421,7 +427,7 @@ bot.callbackQuery(/^n:b:([LRWS]):(x|[\d.]+)$/, async ctx => {
   const nx = ORDER[ORDER.indexOf(k) + 1];
   if (nx) return ctx.editMessageText("<b>" + NM[nx] + "</b> ballini tanlang:", { parse_mode: "HTML", reply_markup: bandKb(nx) });
   const u = user(ctx), m = s.mock; s.mock = null;
-  if (ORDER.some(x => m[x] != null)) { u.mocks.push(m); persist(); }
+  if (ORDER.some(x => m[x] != null)) { u.mocks.push(m); G.award(u, 50); persist(); }
   await ctx.editMessageText(resText(u), { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("\uD83C\uDFAF Taxminiy ball", "m:ball").text("\u2B05\uFE0F Menyu", "m:home") });
 });
 bot.callbackQuery("n:clr", async ctx => {
@@ -518,7 +524,7 @@ if (require.main === module) setInterval(async () => {
     if (!u.remind || !u.chat || u.last === day) continue;
     u.last = day; persist();
     const d = DAYS[n - 1].d;
-    await bot.api.sendMessage(u.chat, "\u2600\uFE0F <b>" + n + "-kun \u00b7 " + dlabel(dayDate(n)) + "</b>\n\n" + esc(d[0]) + "\n<i>Qo'shimcha: " + esc(d[1]) + "</i>", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("\uD83D\uDCC5 Rejani ochish", "p:g:" + n) }).catch(e => console.error("remind", id, e.message));
+    await bot.api.sendMessage(u.chat, "\u2600\uFE0F <b>" + n + "-kun \u00b7 " + dlabel(dayDate(n)) + "</b>\n\n" + esc(d[0]) + "\n<i>Qo'shimcha: " + esc(d[1]) + "</i>" + (G.streak(u).cur ? "\n\n\uD83D\uDD25 " + G.streak(u).cur + " kunlik zanjirni uzmang!" : ""), { parse_mode: "HTML", reply_markup: (APP_URL ? new InlineKeyboard().webApp("\uD83D\uDCF1 Ilovani ochish", APP_URL + "/").row() : new InlineKeyboard()).text("\uD83D\uDCC5 Rejani ochish", "p:g:" + n) }).catch(e => console.error("remind", id, e.message));
   }
 }, 60e3);
 
