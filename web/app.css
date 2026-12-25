@@ -85,3 +85,20 @@ textarea{min-height:220px;resize:vertical;line-height:1.55}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.acts .btn{width:100%;padding:12px 8px}
 .day.sel{border-color:var(--a1);box-shadow:0 0 0 1.5px var(--a1) inset}
 .linkbtn{margin-top:10px;color:var(--a2);font-weight:700;font-size:13px}
+
+/* So'zlar */
+.wopen{border-color:var(--a2)}.wset{flex:1;min-width:0}.wset .bar{display:block}.wset .bar i{transition:none}
+.focus .hero{display:none}
+.wtop{display:flex;align-items:center;gap:12px;margin-bottom:12px}.wtop .bar{flex:1;margin:0;background:var(--line)}.wtop .mut{min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.wstage{position:relative;height:min(46vh,340px);perspective:1200px}
+.wcard{position:absolute;inset:0;width:100%;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.2,.75,.25,1);will-change:transform}
+.wcard.fl{transform:rotateY(180deg)}
+.wface{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:26px 20px;text-align:center;border-radius:24px;background:linear-gradient(var(--card),var(--card)) padding-box,var(--grad) border-box;border:1.5px solid transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.wback{transform:rotateY(180deg)}
+.wface small{color:var(--mut);font-size:13px;font-weight:700}.wface b{font-size:36px;line-height:1.15;font-weight:800;overflow-wrap:anywhere}.wface b.long{font-size:28px}.wface b.uz{font-size:25px}
+.wex{font-size:16px;line-height:1.5}.wex mark{background:none;color:var(--a2);font-weight:800}html[data-scheme=dark] .wex mark{color:#8FB0FF}
+.wsay{position:absolute;right:14px;top:14px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--card2)}
+.wsay svg{width:24px;height:24px;fill:none;stroke:var(--tx);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wgr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;opacity:0;pointer-events:none;transition:opacity .2s}.wgr.on{opacity:1;pointer-events:auto}.wgr .btn{padding:15px 6px}.wgr .btn:not(.pri){background:var(--card);box-shadow:0 0 0 1px var(--line) inset}
+.wend{text-align:center}.wend .score{font-size:44px}
+@media (prefers-reduced-motion:reduce){.wcard{transition:none}}

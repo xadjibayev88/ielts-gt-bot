@@ -33,13 +33,14 @@
   function localState(u) {
     const st = [2026, 12, 18], t0 = Date.UTC(st[0], st[1] - 1, st[2]);
     const n = Math.floor((new Date(today() + "T00:00:00Z") - t0) / 864e5) + 1;
-    return { title: $("#title").textContent, start: st, today: n, days: C.PLAN.reduce((a, w) => a + w.days.length, 0), done: u.done, results: u.results.slice(-60), mocks: u.mocks.slice(-20), est: null, grade: false };
+    return { title: $("#title").textContent, start: st, today: n, days: C.PLAN.reduce((a, w) => a + w.days.length, 0), done: u.done, results: u.results.slice(-60), mocks: u.mocks.slice(-20), est: null, grade: false, words: u.words || {} };
   }
   async function localApi(path, b) {
     const u = lget();
     if (path === "/api/done") u.done["d" + b.n] = !u.done["d" + b.n];
     if (path === "/api/result") u.results.push({ ...b, d: today() });
     if (path === "/api/mock") u.mocks.push({ ...b, d: today() });
+    if (path === "/api/word") u.words = { ...(u.words || {}), [b.id]: Date.now() + b.g * 864e5 };
     if (path === "/api/grade") throw new Error("Baholash faqat Telegram bot ichida ishlaydi.");
     lset(u); return localState(u);
   }
@@ -67,7 +68,7 @@
     let h = `<section class="card today fade" id="dayCard"><div class="row" style="margin:0;justify-content:space-between"><span class="chip">${n}-kun${tag}</span>${x.d[3] ? '<span class="chip mock">Sinov testi kuni</span>' : ""}</div>
       <p class="task">${esc(x.d[0])}</p><p class="extra">Qo'shimcha: ${esc(x.d[1])}</p>
       <div class="acts">${SECGO[x.d[2]] ? `<button class="btn" data-go="${SECGO[x.d[2]]}">Mashqqa o'tish</button>` : `<button class="btn" data-tab="results">Ballni yozish</button>`}<button class="btn ${isDone ? "ok" : "pri"}" data-toggle="${n}">${isDone ? "✓ Bajarildi" : "Bajarildi"}</button></div>
-      ${pick && pick !== cur ? `<button class="linkbtn" data-pick="0">← Navbatdagi kunga (${cur}-kun) qaytish</button>` : ""}</section>`;
+      ${pick && pick !== cur ? `<button class="linkbtn" data-pick="0">← Navbatdagi kunga (${cur}-kun) qaytish</button>` : ""}${/so'z/i.test(x.d[1]) ? '<button class="linkbtn" data-words="1">So\'zlar mashqini ochish →</button>' : ""}</section>`;
     let k = 0;
     for (const w of C.PLAN) {
       h += `<div class="week">${esc(w.w)}</div>`;
@@ -84,8 +85,12 @@
   const LISTS = () => ({ L: C.LIS, R: C.RD, W: C.WR, S: C.SP });
   function bestOf(id) { const r = S.results.filter(x => x.id === id); if (!r.length) return ""; const b = r[r.length - 1]; return b.band ? "≈ " + b.s : b.s + "/" + b.n; }
   function renderPractice() {
+    if (wv === "run") return renderRun();
+    if (wv) return renderWords();
     if (sub) return renderEx();
     let h = `<div class="seg">${["L", "R", "W", "S"].map(k => `<button data-sec="${k}" class="${sec === k ? "on" : ""}">${NM[k]}</button>`).join("")}</div>`;
+    const wd = dueIds().length;
+    h = `<button class="card item wopen fade" data-words="1"><span><b>So'zlar</b><span class="mut">${wd ? wd + " ta so'zni takrorlash vaqti keldi" : "IELTS so'zlari: karta, talaffuz va aqlli takror"}</span></span><span class="badge">${learned()}/${wl().length}</span></button>` + h;
     const list = LISTS()[sec];
     h += list.map(e => `<button class="card item fade" data-ex="${e.id}"><span><b>${esc(e.t || e.lv)}</b><span class="mut">${esc(e.d || (e.k ? (sec === "W" ? "Task " + e.k + " · " + e.m + " daqiqa · kamida " + e.min + " so'z" : "Speaking " + e.k + "-qism") : ""))}</span></span><span class="badge">${esc(bestOf(e.id))}</span></button>`).join("");
     view.innerHTML = h;
@@ -120,7 +125,7 @@
     if (sec === "L") {
       h += `<section class="card fade"><h2>${esc(e.t)}</h2><p class="mut">${esc(e.d)}</p>
         <div class="tip">Imtihondagidek: audioni <b>faqat bir marta</b> tinglang. Avval savollarni o'qib chiqing, keyin ijroni boshlang va tinglash davomida javob yozing.</div>
-        <audio controls preload="none" src="${local ? "" : "/api/audio/" + e.id}" id="aud"></audio>${local ? '<p class="mut">Audio faqat Telegram ichida ishlaydi.</p>' : ""}
+        <audio controls id="aud"></audio><p class="mut" id="audS">${local ? "" : "Audio tayyorlanmoqda..."}</p>${local ? '<p class="mut">Audio faqat Telegram ichida ishlaydi.</p>' : ""}
         <p class="mut" id="plays"></p></section>`;
       h += qsBlock(e) + `<section class="card"><details><summary class="mut">Tekshirgandan keyin: audio matni</summary><p class="text">${esc(e.lines.map(l => l[1]).join("\n\n"))}</p></details></section>`;
     } else if (sec === "R") {
@@ -162,6 +167,11 @@
       });
     }
     const aud = $("#aud");
+    if (aud && !local) {
+      // <audio src> so'roviga Telegram kaliti qo'shilmaydi, shuning uchun audio kalit bilan yuklab olinadi
+      blobOf("/api/audio/" + e.id).then(u => { if (aud.isConnected) { aud.src = u; $("#audS").remove(); } })
+        .catch(() => { if (aud.isConnected) $("#audS").textContent = "Audioni yuklab bo'lmadi. Internetni tekshirib, mashqni qayta oching."; });
+    }
     if (aud) { let plays = 0; aud.addEventListener("play", () => { plays++; $("#plays").textContent = plays > 1 ? "Diqqat: imtihonda audio faqat bir marta eshittiriladi." : ""; }); }
   }
   function qsBlock(e) {
@@ -244,6 +254,99 @@
       <p class="mut">Bu taxminiy baho, rasmiy IELTS balli emas.</p></div>`;
   }
 
+  /* ---------- So'zlar: karta + FSRS takror (jadvalni server hisoblaydi) ---------- */
+  let wv = null, run = null, WL = null;
+  const wl = () => WL || (WL = C.WS.flatMap(s => s.w.map((x, i) => ({ id: s.id + (i + 1), set: s.id, en: x[0], pos: x[1], uz: x[2], ex: x[3] }))));
+  const learned = set => wl().filter(w => (!set || w.set === set) && S.words[w.id]).length;
+  const dueIds = () => Object.entries(S.words).filter(x => x[1] <= Date.now()).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const freshIds = set => wl().filter(w => w.set === set && !S.words[w.id]).map(w => w.id);
+  const curSet = () => (C.WS.find(s => freshIds(s.id).length) || {}).id;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+  async function blobOf(path) {
+    const r = await fetch(path, { headers: { "x-init-data": initData } });
+    if (!r.ok) throw new Error("audio");
+    return URL.createObjectURL(await r.blob());
+  }
+  const player = new Audio(), sounds = new Map();
+  const sound = id => { if (!sounds.has(id)) sounds.set(id, blobOf("/api/say/" + id).catch(() => { sounds.delete(id); return null; })); return sounds.get(id); };
+  async function say(id) {
+    const u = local ? null : await sound(id);
+    if (!run || run.ids[0] !== id) return; // boshqa so'zga o'tib bo'lingan
+    if (u) { player.src = u; player.play().catch(() => {}); }
+    else if (window.speechSynthesis) { const m = new SpeechSynthesisUtterance(wl().find(w => w.id === id).en); m.lang = "en-GB"; speechSynthesis.cancel(); speechSynthesis.speak(m); }
+  }
+
+  function renderWords() {
+    const due = dueIds(), cs = curSet(), fr = cs ? freshIds(cs) : [], n = due.length + fr.length;
+    const title = due.length ? due.length + " ta so'zni takrorlash vaqti keldi" : cs ? "Yangi to'plam: " + C.WS.find(s => s.id === cs).t : "Hamma to'plam o'tildi";
+    view.innerHTML = `<button class="back" data-wback="1">← Mashqlarga qaytish</button>
+      <section class="card today fade"><span class="chip">${learned()} / ${wl().length} so'z o'tildi</span><p class="task">${esc(title)}</p>
+      <p class="extra">Har so'z siz unutishga yaqinlashganda qaytadi. Avval tarjimasini eslang, keyin kartani bosing.</p>
+      ${n ? `<button class="btn pri wide" data-wrun="" style="margin-top:12px">Boshlash · ${n} ta so'z</button>` : ""}</section>` +
+      C.WS.map(s => { const k = learned(s.id), t = s.w.length; return `<button class="card item fade" data-wrun="${s.id}"><span class="wset"><b>${esc(s.t)}</b><span class="mut">Rejadagi ${s.day}-kun</span><span class="bar${k === t ? " full" : ""}"><i style="width:${k / t * 100}%"></i></span></span><span class="badge">${k}/${t}</span></button>`; }).join("");
+  }
+  function startRun(set) {
+    let ids = set ? freshIds(set) : [...dueIds(), ...(curSet() ? freshIds(curSet()) : [])];
+    const free = !ids.length; // o'tilgan to'plam: jadvalga ta'sir qilmaydigan erkin takror
+    if (free) ids = wl().filter(w => w.set === set).map(w => w.id);
+    if (!ids.length) return;
+    run = { ids, n: ids.length, again: new Set(), free, flip: false, busy: false }; wv = "run";
+    player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; player.play().catch(() => {}); // iOS: keyingi so'zlar o'zi eshitilishi uchun
+    render(); window.scrollTo(0, 0);
+  }
+  function renderRun() {
+    if (!run.ids.length) return renderRunEnd();
+    view.innerHTML = `<button class="back" data-wback="1">← To'plamlarga qaytish</button>
+      <div class="wtop"><div class="bar"><i id="wb"></i></div><span class="mut" id="wn"></span></div>
+      <div class="wstage" id="ws"><button class="wcard" id="wcard"><span class="wface" id="wf"></span><span class="wface wback" id="wk"></span></button>
+      <button class="wsay" id="wsay" aria-label="Talaffuzini eshitish"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></svg></button></div>
+      <div class="wgr" id="wg"><button class="btn" data-g="1">Bilmadim</button><button class="btn" data-g="2">Qiyin</button><button class="btn pri" data-g="3">Bildim</button></div>`;
+    fillCard();
+  }
+  function fillCard() {
+    const w = wl().find(x => x.id === run.ids[0]), left = run.ids.filter(x => !run.again.has(x)).length, c = $("#wcard");
+    run.flip = false; c.style.transition = "none"; c.classList.remove("fl"); void c.offsetWidth; c.style.transition = "";
+    $("#wg").classList.remove("on");
+    $("#wb").style.width = (run.n - left) / run.n * 100 + "%";
+    $("#wn").textContent = run.again.has(w.id) ? "yana bir bor" : (run.n - left + 1) + " / " + run.n;
+    const at = w.ex.toLowerCase().indexOf(w.en.toLowerCase());
+    $("#wf").innerHTML = `<small>${esc(w.pos)}</small><b class="${w.en.length > 13 ? "long" : ""}">${esc(w.en)}</b><span class="mut">Tarjimasini eslang va kartani bosing</span>`;
+    $("#wk").innerHTML = `<small>${esc(w.en)}</small><b class="uz">${esc(w.uz)}</b><span class="wex">${at < 0 ? esc(w.ex) : esc(w.ex.slice(0, at)) + "<mark>" + esc(w.ex.slice(at, at + w.en.length)) + "</mark>" + esc(w.ex.slice(at + w.en.length))}</span>`;
+    say(w.id); if (!local && run.ids[1]) sound(run.ids[1]);
+  }
+  function flipCard() { run.flip = !run.flip; $("#wcard").classList.toggle("fl", run.flip); $("#wg").classList.add("on"); haptic(); }
+  async function gradeWord(g) {
+    if (run.busy) return; run.busy = true;
+    const id = run.ids.shift();
+    if (!run.free && !run.again.has(id)) sendWord({ id, g });
+    if (g === 1) { run.again.add(id); run.ids.push(id); }
+    haptic(g === 3 ? "ok" : null);
+    const st = $("#ws"), r = run, move = (a, ms, e) => st.animate(a, { duration: calm.matches ? 1 : ms, easing: e, fill: "both" }).finished.catch(() => {});
+    await move([{ transform: "none", opacity: 1 }, { transform: "translate3d(-28px,0,0)", opacity: 0 }], 150, "ease-in");
+    if (run !== r || !st.isConnected) return;
+    if (!run.ids.length) { run.busy = false; return render(); }
+    fillCard(); run.busy = false;
+    move([{ transform: "translate3d(32px,0,0)", opacity: 0 }, { transform: "none", opacity: 1 }], 260, "cubic-bezier(.2,.75,.25,1)");
+  }
+  // Javoblar fonda, navbat bilan yuboriladi: karta almashishi internetni kutmaydi
+  const outbox = []; let sending = null;
+  function sendWord(x) { outbox.push(x); S.words[x.id] = Date.now() + x.g * 864e5; if (!sending) sending = flushWords().finally(() => { sending = null; }); }
+  async function flushWords() {
+    for (let bad = 0; outbox.length;) {
+      try { const s = await api("/api/word", outbox[0]); outbox.shift(); bad = 0; if (!outbox.length) S = s; }
+      catch (e) { if (++bad === 1) toast("Internet uzildi, javoblar qayta yuboriladi"); if (bad > 8) { outbox.length = 0; toast("Javoblarni saqlab bo'lmadi"); return; } await new Promise(ok => setTimeout(ok, 1500 * bad)); }
+    }
+  }
+  function renderRunEnd() {
+    const r = run, ok = r.n - r.again.size;
+    const next = Math.min(...Object.values(S.words).filter(t => t > Date.now())), days = Math.max(1, Math.ceil((next - Date.now()) / 864e5)), more = dueIds().length || curSet();
+    view.innerHTML = `<section class="card today fade wend"><span class="score">${ok} / ${r.n}</span><p class="task">${ok === r.n ? "Hammasi birinchi urinishda!" : "so'z birinchi urinishda esingizga tushdi"}</p>
+      <p class="extra">${isFinite(next) ? "Keyingi takror: " + (days === 1 ? "ertaga" : days + " kundan keyin") + ". Bot eslatadi." : ""}</p>
+      <div class="acts"><button class="btn" data-wback="1">To'plamlar</button>${more ? '<button class="btn pri" data-wrun="">Yana mashq</button>' : '<button class="btn pri" data-t="plan">Rejaga qaytish</button>'}</div></section>`;
+    haptic("ok");
+  }
+
   /* ---------- Natija ---------- */
   function renderResults() {
     let h = `<section class="card fade"><h2>Taxminiy ball</h2><p class="mut">Rasmiy IELTS balli emas. Sinov testi ballari ko'proq hisobga olinadi.</p><div class="bands">`;
@@ -261,14 +364,21 @@
 
   function render() {
     hero();
+    document.body.classList.toggle("focus", tab === "practice" && wv === "run"); // karta mashqida sarlavha yig'iladi — baholash tugmalari ekranda ko'rinib turadi
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
-    if (tg && tg.BackButton) { if (tab === "practice" && sub) tg.BackButton.show(); else tg.BackButton.hide(); }
+    if (tg && tg.BackButton) { if (tab === "practice" && (sub || wv)) tg.BackButton.show(); else tg.BackButton.hide(); }
     ({ plan: renderPlan, practice: renderPractice, results: renderResults })[tab]();
   }
 
   document.addEventListener("click", async ev => {
     const t = ev.target.closest("button"); if (!t) return;
-    if (t.dataset.t) { stopClock(); stopRec(); tab = t.dataset.t; sub = null; haptic(); render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.t) { stopClock(); stopRec(); tab = t.dataset.t; sub = wv = run = null; haptic(); render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.words) { tab = "practice"; wv = "home"; sub = null; haptic(); render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.wrun != null) { haptic(); return startRun(t.dataset.wrun); }
+    if (t.dataset.wback) { backWords(); return; }
+    if (t.id === "wcard") return flipCard();
+    if (t.id === "wsay") return say(run.ids[0]);
+    if (t.dataset.g) return gradeWord(+t.dataset.g);
     if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
     if (t.dataset.pick != null) { pick = +t.dataset.pick; haptic(); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (t.dataset.toggle) {
@@ -298,7 +408,8 @@
       try { S = await api("/api/mock", b); haptic("ok"); toast("Saqlandi"); render(); } catch (e) { toast(e.message); }
     }
   });
-  if (tg && tg.BackButton) tg.BackButton.onClick(() => { stopClock(); stopRec(); sub = null; render(); });
+  function backWords() { wv = wv === "run" ? "home" : null; run = null; player.pause(); render(); window.scrollTo(0, 0); }
+  if (tg && tg.BackButton) tg.BackButton.onClick(() => { stopClock(); stopRec(); if (wv) return backWords(); sub = null; render(); });
 
   (async () => {
     view.innerHTML = '<p class="empty">Yuklanmoqda...</p>';

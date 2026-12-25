@@ -4,10 +4,16 @@
   "description": "IELTS General Training 30 kunlik mashq Telegram boti",
   "main": "bot.js",
   "type": "commonjs",
-  "scripts": { "start": "node bot.js" },
-  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node bot.js",
+    "test": "node --test test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
+    "google-tts-api": "^2.0.2",
     "grammy": "^1.48.0",
-    "google-tts-api": "^2.0.2"
+    "ts-fsrs": "^5.4.2"
   }
 }

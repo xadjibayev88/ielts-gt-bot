@@ -14,6 +14,7 @@ const path = require("path");
 const { Bot, InlineKeyboard, InputFile } = require("grammy");
 const googleTTS = require("google-tts-api");
 const { PLAN, LIS, RD, WR, SP } = require("./data");
+const srs = require("./srs");
 
 const TOKEN = process.env.BOT_TOKEN;
 if (!TOKEN) { console.error("BOT_TOKEN topilmadi. Railway Variables'ga qo'shing."); process.exit(1); }
@@ -80,7 +81,7 @@ const MENU = (APP_URL ? new InlineKeyboard().webApp("\uD83D\uDCF1 Ilovani ochish
   .text("\uD83D\uDCC5 Reja", "m:reja").text("\uD83C\uDFA7 Listening", "m:lis").row()
   .text("\uD83D\uDCD6 Reading", "m:rd").text("\u270D\uFE0F Writing", "m:wr").row()
   .text("\uD83D\uDDE3 Speaking", "m:sp").text("\uD83D\uDCCA Natijalar", "m:res").row()
-  .text("\uD83C\uDFAF Taxminiy ball", "m:ball");
+  .text("\uD83C\uDFAF Taxminiy ball", "m:ball").text("\uD83E\uDDE0 So'zlar", "m:soz");
 const back = () => new InlineKeyboard().text("\u2B05\uFE0F Menyu", "m:home");
 
 const bot = new Bot(TOKEN);
@@ -94,7 +95,7 @@ async function home(ctx, edit) {
   const done = Object.values(u.done).filter(Boolean).length;
   let t = "<i>Tayyorgarlik uchun</i>\n<b>" + TITLE + "</b>\n\nMaqsad: Kanada RCIP uchun har bo'limda kamida CLB 5.\n\n" +
     "CLB 5 uchun kerakli ball (qavsda CLB 6):\nListening 5.0 (5.5) \u00b7 Reading 4.0 (5.0)\nWriting 5.0 (5.5) \u00b7 Speaking 5.0 (5.5)\n\n" +
-    "Bajarildi: <b>" + done + " / " + DAYS.length + "</b> kun";
+    "Bajarildi: <b>" + done + " / " + DAYS.length + "</b> kun \u00b7 So'zlar: <b>" + Object.keys(srs.summary(u)).length + " / " + srs.WORDS.length + "</b>";
   if (n >= 1 && n <= DAYS.length) t += "\nBugun: <b>" + n + "-kun</b> \u2014 " + esc(DAYS[n - 1].d[0]);
   else if (n < 1) t += "\nReja " + dlabel(dayDate(1)) + " kuni boshlanadi.";
   const opt = { parse_mode: "HTML", reply_markup: MENU };
@@ -193,6 +194,50 @@ async function audioFor(ex) {
   fs.writeFileSync(f, Buffer.concat(bufs));
   return f;
 }
+
+async function wordAudio(w) {
+  const f = path.join(AUDIO_DIR, "w_" + w.id + ".mp3");
+  if (!fs.existsSync(f)) fs.writeFileSync(f, Buffer.from(await googleTTS.getAudioBase64(w.en, { lang: "en-GB", slow: false, host: "https://translate.google.com" }), "base64"));
+  return f;
+}
+
+/* ---------- So'zlar (FSRS takrorlash) ---------- */
+// Avval muddati kelgan so'zlar, keyin joriy to'plamdan yangilari. «Bilmadim» deyilgani shu mashq oxirida yana so'raladi;
+// jadvalga esa faqat birinchi javob yoziladi.
+function newWords(u) { const ids = [...srs.due(u), ...srs.fresh(u)]; return { ids, n: ids.length, again: new Set() }; }
+function wordMsg(q) {
+  const w = srs.BY.get(q.ids[0]);
+  return ["<b>\uD83E\uDDE0 So'zlar</b> \u00b7 " + (q.again.has(w.id) ? "yana bir bor" : (q.n - q.ids.filter(x => !q.again.has(x)).length + 1) + " / " + q.n) +
+    "\n\n<b>" + esc(w.en) + "</b>  <i>" + esc(w.pos) + "</i>\n\n<tg-spoiler>" + esc(w.uz) + "\n" + esc(w.ex) + "</tg-spoiler>\n\nTarjimasini eslang, keyin yopiq joyni bosib tekshiring.",
+  new InlineKeyboard().text("Bilmadim", "v:1:" + w.id).text("Qiyin", "v:2:" + w.id).text("Bildim", "v:3:" + w.id).row().text("\uD83D\uDD0A Talaffuzi", "v:p:" + w.id).text("\u2B05\uFE0F Menyu", "m:home")];
+}
+async function showWord(ctx, edit) {
+  const q = ses(ctx).wq;
+  const [t, kb] = q && q.ids.length ? wordMsg(q) : ["<b>\uD83E\uDDE0 So'zlar</b>\n\n" + (q && q.n ? "Bugungi " + q.n + " ta so'z tugadi. Takrorlash vaqti kelganda bot eslatadi." : "Hozir takrorlanadigan so'z yo'q, hamma to'plam o'tilgan. Ertaga qayting."), back()];
+  const opt = { parse_mode: "HTML", reply_markup: kb };
+  if (edit) { try { return await ctx.editMessageText(t, opt); } catch (e) { if (String(e).includes("not modified")) return; } }
+  return ctx.reply(t, opt);
+}
+bot.callbackQuery("m:soz", async ctx => { await ctx.answerCallbackQuery(); ses(ctx).wq = newWords(user(ctx)); await showWord(ctx, true); });
+bot.command("sozlar", async ctx => { ses(ctx).wq = newWords(user(ctx)); await showWord(ctx); });
+bot.callbackQuery(/^v:([123]):(\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const g = +ctx.match[1], id = ctx.match[2], u = user(ctx), s = ses(ctx);
+  if (!srs.BY.has(id)) return;
+  if (!s.wq) s.wq = newWords(u); // bot qayta ishga tushgan
+  if (s.wq.ids[0] !== id) return showWord(ctx, true); // eski xabar yoki tugma ikki marta bosilgan
+  if (!s.wq.again.has(id)) { srs.answer(u, id, g); persist(); }
+  s.wq.ids.shift();
+  if (g === 1) { s.wq.again.add(id); s.wq.ids.push(id); }
+  await showWord(ctx, true);
+});
+bot.callbackQuery(/^v:p:(\w+)$/, async ctx => {
+  const w = srs.BY.get(ctx.match[1]);
+  await ctx.answerCallbackQuery();
+  if (!w) return;
+  try { await ctx.replyWithAudio(new InputFile(await wordAudio(w), w.en + ".mp3"), { title: w.en, performer: "IELTS so'zlari" }); }
+  catch (e) { console.error("TTS", e.message); await ctx.reply("Talaffuzni hozir tayyorlab bo'lmadi, birozdan keyin urinib ko'ring."); }
+});
 
 /* ---------- Test oqimi (Listening va Reading) ---------- */
 bot.callbackQuery(/^l:(\w+)$/, async ctx => {
@@ -517,8 +562,8 @@ if (require.main === module) setInterval(async () => {
   for (const [id, u] of Object.entries(DB)) {
     if (!u.remind || !u.chat || u.last === day) continue;
     u.last = day; persist();
-    const d = DAYS[n - 1].d;
-    await bot.api.sendMessage(u.chat, "\u2600\uFE0F <b>" + n + "-kun \u00b7 " + dlabel(dayDate(n)) + "</b>\n\n" + esc(d[0]) + "\n<i>Qo'shimcha: " + esc(d[1]) + "</i>", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("\uD83D\uDCC5 Rejani ochish", "p:g:" + n) }).catch(e => console.error("remind", id, e.message));
+    const d = DAYS[n - 1].d, dueN = srs.due(u).length;
+    await bot.api.sendMessage(u.chat, "\u2600\uFE0F <b>" + n + "-kun \u00b7 " + dlabel(dayDate(n)) + "</b>\n\n" + esc(d[0]) + "\n<i>Qo'shimcha: " + esc(d[1]) + "</i>" + (dueN ? "\n\n\uD83E\uDDE0 Takrorlash vaqti kelgan so'zlar: <b>" + dueN + "</b>" : ""), { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("\uD83D\uDCC5 Rejani ochish", "p:g:" + n).row().text("\uD83E\uDDE0 So'zlar", "m:soz") }).catch(e => console.error("remind", id, e.message));
   }
 }, 60e3);
 
@@ -530,13 +575,14 @@ if (require.main === module) bot.api.setMyCommands([
   { command: "reading", description: "Reading mashqlari" },
   { command: "writing", description: "Writing topshiriqlari" },
   { command: "speaking", description: "Speaking savollari" },
+  { command: "sozlar", description: "IELTS so'zlari va takrorlash" },
   { command: "natijalar", description: "Natijalar" },
   { command: "ball", description: "Taxminiy ball" },
   { command: "eslatma", description: "Kunlik eslatmani yoqish yoki o'chirish" },
   { command: "bekor", description: "Joriy mashqni bekor qilish" }
 ]).catch(() => {});
 if (require.main === module) {
-  require("./webapp")({ TOKEN, DB, persist, PLAN, LIS, RD, WR, SP, todayN, todayIso, dayDate, estimate, audioFor, GKEY, gemini, gradePrompt, TITLE, START });
+  require("./webapp")({ TOKEN, DB, persist, PLAN, LIS, RD, WR, SP, todayN, todayIso, dayDate, estimate, audioFor, wordAudio, GKEY, gemini, gradePrompt, TITLE, START });
   if (APP_URL) bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: "Ilova", web_app: { url: APP_URL + "/" } } }).catch(e => console.error("menu button:", e.message));
   // Yangi foydalanuvchi botni ochganda (/start dan oldin) ko'radigan matn va profildagi qisqa tavsif
   bot.api.setMyDescription("Tayyorgarlik uchun\n\n" + TITLE + ".\n\nHar kuni: Listening, Reading, Writing va Speaking mashqlari, kunlik reja va taxminiy IELTS/CLB balli. Boshlash uchun \u00abStart\u00bb tugmasini bosing.").catch(e => console.error("setMyDescription:", e.message));

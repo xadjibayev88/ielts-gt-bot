@@ -4,12 +4,13 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const srs = require("./srs");
 
 module.exports = function startWebApp(o) {
-  const { TOKEN, DB, persist, PLAN, LIS, RD, WR, SP, todayN, todayIso, dayDate, estimate, audioFor, GKEY, gemini, gradePrompt, TITLE, START } = o;
+  const { TOKEN, DB, persist, PLAN, LIS, RD, WR, SP, todayN, todayIso, dayDate, estimate, audioFor, wordAudio, GKEY, gemini, gradePrompt, TITLE, START } = o;
   const WEB = path.join(__dirname, "web");
   const secret = crypto.createHmac("sha256", "WebAppData").update(TOKEN).digest();
-  const content = JSON.stringify({ PLAN, LIS, RD, WR, SP });
+  const content = JSON.stringify({ PLAN, LIS, RD, WR, SP, WS: srs.SETS });
 
   function auth(req) {
     const raw = req.headers["x-init-data"];
@@ -38,7 +39,7 @@ module.exports = function startWebApp(o) {
   });
   const state = u => ({
     title: TITLE, start: START, today: todayN(), days: PLAN.reduce((a, w) => a + w.days.length, 0),
-    done: u.done, results: u.results.slice(-60), mocks: u.mocks.slice(-20), est: estimate(u), grade: !!GKEY
+    done: u.done, results: u.results.slice(-60), mocks: u.mocks.slice(-20), est: estimate(u), grade: !!GKEY, words: srs.summary(u)
   });
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png" };
 
@@ -59,11 +60,20 @@ module.exports = function startWebApp(o) {
           const f = await audioFor(ex);
           return send(res, 200, fs.readFileSync(f), "audio/mpeg", { "cache-control": "private, max-age=86400" });
         }
+        if (p.startsWith("/api/say/")) {
+          const w = srs.BY.get(p.slice(9));
+          if (!w) return send(res, 404, { error: "topilmadi" });
+          return send(res, 200, fs.readFileSync(await wordAudio(w)), "audio/mpeg", { "cache-control": "private, max-age=604800" });
+        }
         if (req.method !== "POST") return send(res, 405, { error: "method" });
         const b = await readBody(req);
         if (p === "/api/done") {
           const n = Number(b.n); if (!(n >= 1 && n <= 60)) return send(res, 400, { error: "n" });
           u.done["d" + n] = !u.done["d" + n]; persist(); return send(res, 200, state(u));
+        }
+        if (p === "/api/word") {
+          if (!srs.answer(u, String(b.id), Number(b.g))) return send(res, 400, { error: "word" });
+          persist(); return send(res, 200, state(u));
         }
         if (p === "/api/result") {
           const sec = ["Listening", "Reading"].includes(b.sec) ? b.sec : null;
